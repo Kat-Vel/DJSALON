@@ -241,6 +241,7 @@ const deliverCode = async (
 const verification = new VerificationService(otpSecret, deliverCode);
 const salonTimeZone = process.env.SALON_TIMEZONE || "Asia/Manila";
 const app = express();
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(express.json({ limit: "10kb" }));
 app.use((_request, response, next) => {

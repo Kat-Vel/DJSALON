@@ -1,0 +1,28 @@
+{
+  "name": "dj-salon-registration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "start": "npm run build && node --no-warnings dist/server/server.js",
+    "start:local": "npm run start",
+    "db:init": "npm run build && node dist/server/initDb.js",
+    "test": "npm run build && node --test dist/server/verification.test.js dist/server/identity.test.js dist/server/api.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "mysql2": "^3.11.5",
+    "nodemailer": "^6.10.1",
+    "sharp": "^0.35.5",
+    "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.10.2",
+    "@types/nodemailer": "^6.4.17",
+    "typescript": "^5.7.2"
+  }
+}

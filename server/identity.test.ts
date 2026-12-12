@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ID_MISMATCH_MESSAGE,
+  UNSUPPORTED_ID_MESSAGE,
   identityVerificationTestHelpers,
   verifyIdentityImages,
 } from "./identity.js";
@@ -25,16 +26,16 @@ const verifyPair = (
   );
 
 const schoolFront =
-  "SCHOOL ID\nStudent Name: Zairah Garcia\nStudent Number: 2026-001\nSt Mary's University";
+  "PHILSYS NATIONAL ID\nName: Zairah Garcia\nNational ID Number: 1234-5678-9012";
 const schoolBack =
-  "SCHOOL ID BACK\nStudent Name: Zairah Garcia\nStudent Number: 2026-001\nSt Mary's University";
+  "PHILIPPINE IDENTIFICATION CARD\nName: Zairah Garcia\nNational ID Number: 1234-5678-9012";
 const licenseFront =
   "DRIVER'S LICENSE\nName: Zairah Garcia\nLicense No: N01-26-123456";
 const licenseBack =
   "DRIVER'S LICENSE BACK\nName: Zairah Garcia\nLicense No: N01-26-123456";
 
-test("accepts matching School ID and Driver's License images", () => {
-  assert.doesNotThrow(() => verifyPair("school_id", schoolFront, schoolBack));
+test("accepts matching National ID and Driver's License images", () => {
+  assert.doesNotThrow(() => verifyPair("national_id", schoolFront, schoolBack));
   assert.doesNotThrow(() =>
     verifyPair("drivers_license", licenseFront, licenseBack),
   );
@@ -53,21 +54,66 @@ test("recognizes the Filipino title on a Philippine National ID", () => {
   );
 });
 
-test("uses the selected ID type when readable OCR cannot classify either side", () => {
+test("rejects documents OCR cannot confidently classify", () => {
   const front = "Name: Alex Sample\nDate of Birth: 2000-01-02";
   const back = "Barcode 00012345";
-  for (const selectedType of ["school_id", "national_id"]) {
-    assert.doesNotThrow(() =>
-      verifyPair(selectedType, front, back, 90, 90, "Alex Sample"),
+  assert.throws(
+    () => verifyPair("national_id", front, back, 90, 90, "Alex Sample"),
+    (error) =>
+      error instanceof VerificationError &&
+      error.message === UNSUPPORTED_ID_MESSAGE,
+  );
+  assert.throws(
+    () => verifyPair("national_id", schoolFront, schoolBack, 54, 90),
+    (error) =>
+      error instanceof VerificationError &&
+      error.message === UNSUPPORTED_ID_MESSAGE,
+  );
+});
+
+test("rejects student IDs even when a supported ID type is selected", () => {
+  for (const studentIdText of [
+    "SCHOOL ID\nStudent Name: Zairah Garcia\nStudent Number: 2026-001",
+    "STUDENT'S ID\nName: Zairah Garcia\nID No: 2026-001",
+    "UNIVERSITY STUDENT CARD\nStudent Name: Zairah Garcia",
+  ]) {
+    assert.throws(
+      () =>
+        verifyPair(
+          "national_id",
+          studentIdText,
+          "SCHOOL ID BACK\nStudent Number: 2026-001",
+        ),
+      (error) =>
+        error instanceof VerificationError &&
+        error.message === UNSUPPORTED_ID_MESSAGE,
     );
   }
+  assert.throws(
+    () =>
+      identityVerificationTestHelpers.assertMatchingIdPasses(
+        "national_id",
+        [
+          { text: schoolFront, confidence: 90 },
+          {
+            text: "STUDENT ID\nStudent Name: Zairah Garcia",
+            confidence: 85,
+          },
+        ],
+        [{ text: schoolBack, confidence: 90 }],
+        "Zairah Garcia",
+      ),
+    (error) =>
+      error instanceof VerificationError &&
+      error.message === UNSUPPORTED_ID_MESSAGE,
+  );
 });
 
 test("allows manual name entry when readable OCR does not find a name label", () => {
   assert.doesNotThrow(() =>
     verifyPair(
-      "school_id",
-      "SCHOOL ID\nSTUDENT NUMBER: 2026-001\nSAMPLE UNIVERSITY",
+      "national_id",
+      "PHILSYS NATIONAL ID\nNATIONAL ID NUMBER: 1234-5678-9012",
       "Barcode 00012345",
       90,
       90,
@@ -79,20 +125,20 @@ test("allows manual name entry when readable OCR does not find a name label", ()
 test("accepts a readable back that does not repeat the ID type or front details", () => {
   assert.doesNotThrow(() =>
     verifyPair(
-      "school_id",
+      "national_id",
       schoolFront,
-      "barcode 000112233\nSt Mary's University",
+      "barcode 123456789012",
     ),
   );
 });
 
 test("accepts lower-confidence readable OCR and favors stronger type matches", () => {
   assert.doesNotThrow(() =>
-    verifyPair("school_id", schoolFront, schoolBack, 35, 38),
+    verifyPair("national_id", schoolFront, schoolBack, 55, 55),
   );
   assert.doesNotThrow(() =>
     identityVerificationTestHelpers.assertMatchingIdPasses(
-      "school_id",
+      "national_id",
       [
         { text: schoolFront, confidence: 72 },
         { text: licenseFront, confidence: 38 },
@@ -109,10 +155,10 @@ test("accepts lower-confidence readable OCR and favors stronger type matches", (
 test("matches diacritics, surname-first OCR, suffixes, and omitted middle names", () => {
   assert.doesNotThrow(() =>
     identityVerificationTestHelpers.assertMatchingIdPasses(
-      "school_id",
+      "national_id",
       [
         {
-          text: "SCHOOL ID\nStudent Name: GARCIA, ZAIRAH L.\nStudent Number: 2026-001",
+          text: "PHILSYS NATIONAL ID\nName: GARCIA, ZAIRAH L.\nNational ID Number: 1234-5678-9012",
           confidence: 72,
         },
       ],
@@ -122,10 +168,10 @@ test("matches diacritics, surname-first OCR, suffixes, and omitted middle names"
   );
   assert.doesNotThrow(() =>
     identityVerificationTestHelpers.assertMatchingIdPasses(
-      "school_id",
+      "national_id",
       [
         {
-          text: "SCHOOL ID\nStudent Name: Zairah Garcia, Jr.\nStudent Number: 2026-001",
+          text: "PHILSYS NATIONAL ID\nName: Zairah Garcia, Jr.\nNational ID Number: 1234-5678-9012",
           confidence: 72,
         },
       ],
@@ -135,19 +181,19 @@ test("matches diacritics, surname-first OCR, suffixes, and omitted middle names"
   );
 });
 
-test("matches an unlabelled student name found by OCR without an ID number", () => {
+test("matches an unlabelled name found by OCR without an ID number", () => {
   assert.doesNotThrow(() =>
     identityVerificationTestHelpers.assertMatchingIdPasses(
-      "school_id",
+      "national_id",
       [
         {
-          text: "BATANGAS STATE UNIVERSITY\nZAIRAH L. GARCIA",
+          text: "PHILIPPINE IDENTIFICATION CARD\nZAIRAH L. GARCIA",
           confidence: 68,
         },
       ],
       [
         {
-          text: "SCHOOL ID BACK\nUniversity President\nCARD ID",
+          text: "PHILIPPINE IDENTIFICATION CARD\nCARD ID",
           confidence: 72,
         },
       ],
@@ -156,48 +202,9 @@ test("matches an unlabelled student name found by OCR without an ID number", () 
   );
 });
 
-test("allows an omitted middle initial but still checks first and last names", () => {
-  assert.doesNotThrow(() =>
-    identityVerificationTestHelpers.assertMatchingIdPasses(
-      "school_id",
-      [
-        {
-          text: "BATANGAS STATE UNIVERSITY\nZAIRAH L. GARCIA",
-          confidence: 68,
-        },
-      ],
-      [
-        {
-          text: "SCHOOL ID BACK\nUniversity President\nCARD ID",
-          confidence: 72,
-        },
-      ],
-      "Zairah Garcia",
-    ),
-  );
-  assert.throws(() =>
-    identityVerificationTestHelpers.assertMatchingIdPasses(
-      "school_id",
-      [
-        {
-          text: "BATANGAS STATE UNIVERSITY\nZAIRAH L. GARCIA",
-          confidence: 68,
-        },
-      ],
-      [
-        {
-          text: "SCHOOL ID BACK\nUniversity President\nCARD ID",
-          confidence: 72,
-        },
-      ],
-      "Zairah M. Garcia",
-    ),
-  );
-});
-
 test("rejects front/back images classified as different ID types", () => {
   for (const [selectedType, front, back] of [
-    ["school_id", schoolFront, licenseBack],
+    ["national_id", schoolFront, licenseBack],
     ["drivers_license", licenseFront, schoolBack],
   ]) {
     assert.throws(
@@ -213,31 +220,9 @@ test("rejects a conflicting owner name found on the back", () => {
   assert.throws(
     () =>
       verifyPair(
-        "school_id",
+        "national_id",
         schoolFront,
-        "SCHOOL ID BACK\nStudent Name: Another Person\nStudent Number: 2026-001",
-      ),
-    (error) =>
-      error instanceof VerificationError &&
-      error.message === ID_MISMATCH_MESSAGE,
-  );
-});
-
-test("rejects another person's same-type ID and mismatched ID numbers", () => {
-  const classmateBack =
-    "SCHOOL ID BACK\nStudent Name: Classmate Garcia\nStudent Number: 2026-002\nSt Mary's University";
-  assert.throws(
-    () => verifyPair("school_id", schoolFront, classmateBack),
-    (error) =>
-      error instanceof VerificationError &&
-      error.message === ID_MISMATCH_MESSAGE,
-  );
-  assert.throws(
-    () =>
-      verifyPair(
-        "school_id",
-        schoolFront,
-        schoolBack.replace("2026-001", "2026-002"),
+        "PHILIPPINE IDENTIFICATION CARD\nName: Another Person\nNational ID Number: 1234-5678-9012",
       ),
     (error) =>
       error instanceof VerificationError &&
@@ -248,10 +233,10 @@ test("rejects another person's same-type ID and mismatched ID numbers", () => {
 test("rejects an incorrect selected type, unreadable side, or conflicting registration name", () => {
   assert.throws(() => verifyPair("passport", schoolFront, schoolBack));
   assert.throws(
-    () => verifyPair("school_id", schoolFront, "unreadable back", 90, 20),
+    () => verifyPair("national_id", schoolFront, "unreadable back", 90, 20),
   );
   assert.throws(() =>
-    verifyPair("school_id", schoolFront, schoolBack, 90, 90, "Other Person"),
+    verifyPair("national_id", schoolFront, schoolBack, 90, 90, "Other Person"),
   );
 });
 
@@ -262,7 +247,7 @@ test("rejects absent or identical image bytes before OCR", async () => {
       "image/png",
       Buffer.alloc(0),
       "image/png",
-      "school_id",
+      "national_id",
       "Zairah Garcia",
     ),
     (error) =>
@@ -276,7 +261,7 @@ test("rejects absent or identical image bytes before OCR", async () => {
       "image/png",
       image,
       "image/png",
-      "school_id",
+      "national_id",
       "Zairah Garcia",
     ),
     (error) =>

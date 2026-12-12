@@ -409,7 +409,6 @@ $(document).ready(function () {
         const selfieAutoCaptureDelayMs = 3000;
         const identityDocumentTypes = [
           { value: "national_id", label: "Philippine National ID / PhilSys" },
-          { value: "school_id", label: "School or student ID" },
           { value: "drivers_license", label: "Driver's license" },
           { value: "passport", label: "Passport" },
           { value: "umid_sss_gsis", label: "UMID / SSS / GSIS ID" },
@@ -419,6 +418,8 @@ $(document).ready(function () {
           { value: "voters_id", label: "Voter's ID" },
           { value: "tin_id", label: "TIN ID" },
         ];
+        const unsupportedIdentityDocumentMessage =
+          "OCR could not confidently identify this document as a supported ID. Please upload a valid supported ID with readable text.";
         let idFaceDescriptor = null;
         let verifiedIdType = null;
         let faceVerified = false;
@@ -652,12 +653,12 @@ $(document).ready(function () {
           idCaptureSide = side;
           const label = side === "front" ? "front" : "back";
           $("#idImageLabel").text(
-            `${label[0].toUpperCase()}${label.slice(1)} of government-issued or school ID`,
+            `${label[0].toUpperCase()}${label.slice(1)} of government-issued ID`,
           );
           $("#captureIdButton").text(`Capture ${label}`);
           $("#idImage").attr(
             "aria-label",
-            `${label} of government-issued or school ID`,
+            `${label} of government-issued ID`,
           );
         };
         const clearVerificationResult = () => {
@@ -718,7 +719,7 @@ $(document).ready(function () {
             .prop("required", true)
             .attr("aria-required", "true");
           $("#regDobHelp").text(
-            "Required unless you selected a school ID. Enter MM/DD/YYYY or YYYY-MM-DD if the ID does not show your birth date.",
+            "Required. Enter MM/DD/YYYY or YYYY-MM-DD if the ID does not show your birth date.",
           );
           updateIdSideValidationErrors();
           stableFace = { samples: 0, box: null, since: 0 };
@@ -955,12 +956,12 @@ $(document).ready(function () {
             .trim();
           const matches = [
             [
-              "national_id",
-              /\b(?:PHILSYS|PHILID|NATIONAL ID|PHILIPPINE IDENTIFICATION(?: SYSTEM| CARD)?|PAMBANSANG PAGKAKAKILANLAN)\b/,
+              "student_id",
+              /\b(?:SCHOOL(?: ID| CARD)?|STUDENT(?: S)?(?: ID| CARD| NAME| NUMBER| NO)|UNIVERSITY ID|COLLEGE ID)\b/,
             ],
             [
-              "school_id",
-              /\b(?:SCHOOL(?: ID)?|STUDENT(?: S)? ID|STUDENT (?:NUMBER|NO)|UNIVERSITY(?: ID)?|COLLEGE ID)\b/,
+              "national_id",
+              /\b(?:PHILSYS|PHILID|NATIONAL ID|PHILIPPINE IDENTIFICATION(?: SYSTEM| CARD)?|PAMBANSANG PAGKAKAKILANLAN)\b/,
             ],
             [
               "drivers_license",
@@ -989,10 +990,10 @@ $(document).ready(function () {
           return matchedTypes.length === 1 ? matchedTypes[0] : null;
         };
         const detectIdentityDocumentTypeFromPasses = (passes, minimum = 30) => {
-          const detections = passes
-            .filter(
-              (pass) => pass.confidence >= minimum && pass.text.trim(),
-            )
+          const confidentPasses = passes.filter(
+            (pass) => pass.confidence >= minimum && pass.text.trim(),
+          );
+          const detections = confidentPasses
             .map((pass) => ({
               type: detectIdentityDocumentType(pass.text),
               confidence: pass.confidence,
@@ -1003,6 +1004,13 @@ $(document).ready(function () {
           const runnerUp = detections.find(
             (pass) => pass.type !== strongest?.type,
           );
+          if (
+            confidentPasses.some(
+            (pass) => detectIdentityDocumentType(pass.text) === "student_id",
+            )
+          ) {
+            return "student_id";
+          }
           if (
             !strongest ||
             (runnerUp && strongest.confidence - runnerUp.confidence < 10)
@@ -1198,7 +1206,6 @@ $(document).ready(function () {
             dateOfBirthInput: $("#regDob").val().trim(),
             dateOfBirth: parseDateOfBirth($("#regDob").val()),
           };
-          const isSchoolId = verifiedIdType === "school_id";
           const validName = isValidRegistrationName(values.name);
           const nameError = !nameParts.lastName || !nameParts.firstName
             ? "Please enter your last name and first name."
@@ -1212,9 +1219,7 @@ $(document).ready(function () {
               ? ""
               : emailAddressError;
           const dateOfBirthError = !values.dateOfBirthInput
-            ? isSchoolId
-              ? ""
-              : "Please enter your date of birth."
+            ? "Please enter your date of birth."
             : !values.dateOfBirth
               ? "Enter a valid date of birth, such as MM/DD/YYYY or YYYY-MM-DD."
               : "";
@@ -1313,7 +1318,13 @@ $(document).ready(function () {
           const hasBackImage = Boolean(idSideFields.back);
           const selectedTypeLabel = getIdentityDocumentTypeLabel(selectedType);
           let statusMessage;
-          if (frontType && frontType !== selectedType) {
+          if (
+            frontType === "student_id" ||
+            (hasFrontImage && !frontType)
+          ) {
+            verifiedIdType = null;
+            statusMessage = unsupportedIdentityDocumentMessage;
+          } else if (frontType && frontType !== selectedType) {
             verifiedIdType = null;
             statusMessage = `The front appears to be a ${getIdentityDocumentTypeLabel(frontType)}. Select that type or upload the correct front image.`;
           } else if (backType && backType !== selectedType) {
@@ -1322,15 +1333,12 @@ $(document).ready(function () {
               "The front and back ID types do not match. Please upload the correct back image again.";
           } else if (
             selectedTypeIsSupported &&
+            frontType === selectedType &&
             hasFrontImage &&
             (!hasBackImage || !backType || backType === selectedType)
           ) {
             verifiedIdType = selectedType;
-            if (!frontType) {
-              statusMessage = hasBackImage
-                ? `Both sides are readable. OCR could not confirm the ID type, so the selected ${selectedTypeLabel} type is being used.`
-                : `The front is readable. OCR could not confirm its type, so the selected ${selectedTypeLabel} type is being used. Upload the back of the same ID.`;
-            } else if (hasBackImage && !backType) {
+            if (hasBackImage && !backType) {
               statusMessage = `The front was identified as ${selectedTypeLabel}. The readable back does not show a conflicting type.`;
             } else {
               statusMessage = hasBackImage
@@ -1339,9 +1347,11 @@ $(document).ready(function () {
             }
           } else {
             verifiedIdType = null;
-            statusMessage = selectedTypeIsSupported
-              ? "Upload a readable front and back of the selected ID type. OCR may not identify every ID, but it must not identify a different type."
-              : "Choose the type of ID you will upload or capture.";
+            statusMessage = !frontType || frontType === "student_id"
+              ? unsupportedIdentityDocumentMessage
+              : selectedTypeIsSupported
+                ? "The front and back ID types do not match. Please upload the correct back image again."
+                : "Choose the type of ID you will upload or capture.";
           }
           setVerificationStatus(
             "#reviewIdTypeStatus",
@@ -1353,17 +1363,11 @@ $(document).ready(function () {
             statusMessage,
             Boolean(verifiedIdType),
           );
-          const isSchoolId = verifiedIdType === "school_id";
-          if (isSchoolId && !$("#regDob").val().trim()) {
-            setErr("#regDobErr", "");
-          }
           $("#regDob")
-            .prop("required", !isSchoolId)
-            .attr("aria-required", isSchoolId ? "false" : "true");
+            .prop("required", true)
+            .attr("aria-required", "true");
           $("#regDobHelp").text(
-            isSchoolId
-              ? "Optional for school IDs. If entered, use MM/DD/YYYY or YYYY-MM-DD."
-              : "Required. Enter MM/DD/YYYY or YYYY-MM-DD if the ID does not show your birth date.",
+            "Required. Enter MM/DD/YYYY or YYYY-MM-DD if the ID does not show your birth date.",
           );
           $("#regDob").attr("aria-describedby", "regDobHelp");
           updateIdCaptureAvailability();
@@ -1410,9 +1414,7 @@ $(document).ready(function () {
           applyExtractedValue("#regDob", idExtractedFields.dateOfBirth);
           const missingFields = [
             !idExtractedFields.fullName && "full name",
-            verifiedIdType !== "school_id" &&
-              !idExtractedFields.dateOfBirth &&
-              "date of birth",
+            !idExtractedFields.dateOfBirth && "date of birth",
           ].filter(Boolean);
           const missingMessage = missingFields.length
             ? `OCR could not read ${missingFields.join(", ")}. Enter those fields manually to continue; you can retake a clearer image if needed.`
@@ -1426,9 +1428,7 @@ $(document).ready(function () {
           setVerificationStatus(
             "#reviewIdStatus",
             missingMessage ||
-              (verifiedIdType === "school_id"
-                ? "Full name was filled in automatically. Enter your email address before continuing."
-                : "Full name and date of birth were filled in automatically."),
+              "Full name and date of birth were filled in automatically.",
             !missingFields.length,
           );
           setVerificationStep(2);
@@ -1569,8 +1569,14 @@ $(document).ready(function () {
             };
             const documentType = detectIdentityDocumentTypeFromPasses(
               recognizedPasses,
-              side === "back" ? 55 : 30,
+              55,
             );
+            if (
+              documentType === "student_id" ||
+              (side === "front" && !documentType)
+            ) {
+              throw new Error(unsupportedIdentityDocumentMessage);
+            }
             if (documentType && documentType !== selectedType) {
               throw new Error(
                 `This image appears to be a ${getIdentityDocumentTypeLabel(documentType)}, not the selected ${getIdentityDocumentTypeLabel(selectedType)}.`,
@@ -1631,9 +1637,7 @@ $(document).ready(function () {
                 $("#retakeIdBackButton").removeClass("d-none");
                 return;
               }
-              const frontStatus = documentType
-                ? `Front identified as ${getIdentityDocumentTypeLabel(documentType)}.`
-                : `Front is readable. OCR could not confirm the ID type, so the selected ${getIdentityDocumentTypeLabel(selectedType)} type will be used.`;
+              const frontStatus = `Front identified as ${getIdentityDocumentTypeLabel(documentType)}.`;
               setVerificationStatus(
                 "#idProcessStatus",
                 `${frontStatus} Now capture or upload the back of the same ID.`,

@@ -66,8 +66,8 @@ header("Content-Type: text/html; charset=utf-8");
                     </h5>
                     <p class="small text-white-50">
                       Capture the front first, then the back. Keep each side
-                      clear and fully in frame. School/student IDs and common
-                      Philippine IDs are supported. Text recognition identifies
+                      clear and fully in frame. Common Philippine IDs are
+                      supported. Text recognition identifies
                       the likely type but does not authenticate the document.
                     </p>
                     <div class="verification-note p-3 small mb-3">
@@ -107,7 +107,6 @@ header("Content-Type: text/html; charset=utf-8");
                       >
                         <option value="">Select ID type</option>
                         <option value="national_id">Philippine National ID / PhilSys</option>
-                        <option value="school_id">School or student ID</option>
                         <option value="drivers_license">Driver's license</option>
                         <option value="passport">Passport</option>
                         <option value="umid_sss_gsis">UMID / SSS / GSIS ID</option>
@@ -132,7 +131,7 @@ header("Content-Type: text/html; charset=utf-8");
                     <label
                       for="idImage"
                       class="form-label small text-white-50 fw-semibold"
-                      ><span id="idImageLabel">Front of government-issued or school ID</span></label
+                      ><span id="idImageLabel">Front of government-issued ID</span></label
                     >
                     <input
                       type="file"
@@ -225,9 +224,8 @@ header("Content-Type: text/html; charset=utf-8");
                     <p class="small text-white-50">
                       We auto-fill details found on your ID. Fields OCR cannot
                       read remain blank for you to enter; you can also retake
-                      a clearer image. Enter your full name and email address
-                      before continuing. Date of birth is optional only for
-                      school IDs.
+                      a clearer image. Enter your full name, date of birth,
+                      and email address before continuing.
                     </p>
                     <div
                       id="reviewIdStatus"
@@ -360,7 +358,7 @@ header("Content-Type: text/html; charset=utf-8");
                         id="regDobErr"
                       ></div>
                       <div class="form-text text-white-50" id="regDobHelp">
-                        Required unless you selected a school ID. Enter MM/DD/YYYY or YYYY-MM-DD if the ID does not show your birth date.
+                        Required. Enter MM/DD/YYYY or YYYY-MM-DD if the ID does not show your birth date.
                       </div>
                     </div>
                     <div class="mb-3">

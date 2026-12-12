@@ -5,6 +5,8 @@ import { VerificationError } from "./verification.js";
 
 export const ID_MISMATCH_MESSAGE =
   "The front and back of your ID do not match. Please upload the correct back image again.";
+export const UNSUPPORTED_ID_MESSAGE =
+  "We couldn't confidently identify this document as a supported ID. Please upload a valid supported ID with readable text.";
 
 const MAX_ID_IMAGE_BYTES = 10 * 1024 * 1024;
 const MIN_OCR_CONFIDENCE = 30;
@@ -12,7 +14,6 @@ const MIN_TYPE_CONFIDENCE = 55;
 const MAX_OCR_DIMENSION = 2800;
 const ID_TYPES = [
   "national_id",
-  "school_id",
   "drivers_license",
   "passport",
   "umid_sss_gsis",
@@ -24,12 +25,12 @@ const ID_TYPES = [
 ];
 const typePatterns: Array<[string, RegExp]> = [
   [
-    "national_id",
-    /\b(?:PHILSYS|PHILID|NATIONAL ID|PHILIPPINE IDENTIFICATION(?: SYSTEM| CARD)?|PAMBANSANG PAGKAKAKILANLAN)\b/,
+    "student_id",
+    /\b(?:SCHOOL(?: ID| CARD)?|STUDENT(?: S)?(?: ID| CARD| NAME| NUMBER| NO)|UNIVERSITY ID|COLLEGE ID)\b/,
   ],
   [
-    "school_id",
-    /\b(?:SCHOOL(?: ID)?|STUDENT(?: S)? ID|STUDENT (?:NUMBER|NO)|UNIVERSITY(?: ID)?|COLLEGE ID)\b/,
+    "national_id",
+    /\b(?:PHILSYS|PHILID|NATIONAL ID|PHILIPPINE IDENTIFICATION(?: SYSTEM| CARD)?|PAMBANSANG PAGKAKAKILANLAN)\b/,
   ],
   [
     "drivers_license",
@@ -169,9 +170,14 @@ function detectDocumentType(text: string): string | null {
   return matches.length === 1 ? matches[0] : null;
 }
 
-function detectDocumentTypeFromPasses(passes: OcrPass[]): string | null {
-  const detections = passes
-    .filter((pass) => pass.confidence >= MIN_OCR_CONFIDENCE && pass.text.trim())
+function detectDocumentTypeFromPasses(
+  passes: OcrPass[],
+  minimumConfidence = MIN_OCR_CONFIDENCE,
+): string | null {
+  const confidentPasses = passes.filter(
+    (pass) => pass.confidence >= minimumConfidence && pass.text.trim(),
+  );
+  const detections = confidentPasses
     .map((pass) => ({
       type: detectDocumentType(pass.text),
       confidence: pass.confidence,
@@ -180,6 +186,13 @@ function detectDocumentTypeFromPasses(passes: OcrPass[]): string | null {
       Boolean(pass.type),
     )
     .sort((first, second) => second.confidence - first.confidence);
+  if (
+    confidentPasses.some(
+      (pass) => detectDocumentType(pass.text) === "student_id",
+    )
+  ) {
+    return "student_id";
+  }
   const strongest = detections[0];
   const runnerUp = detections.find((pass) => pass.type !== strongest?.type);
   if (
@@ -269,14 +282,23 @@ function assertMatchingIdPasses(
     rejectMismatch();
   }
 
-  const frontType = detectDocumentTypeFromPasses(readableFrontPasses);
+  const frontType = detectDocumentTypeFromPasses(
+    readableFrontPasses,
+    MIN_TYPE_CONFIDENCE,
+  );
   const backType = detectDocumentTypeFromPasses(
-    readableBackPasses.filter(
-      (pass) => pass.confidence >= MIN_TYPE_CONFIDENCE,
-    ),
+    readableBackPasses,
+    MIN_TYPE_CONFIDENCE,
   );
   if (
-    (frontType && frontType !== selectedType) ||
+    !frontType ||
+    frontType === "student_id" ||
+    backType === "student_id"
+  ) {
+    throw new VerificationError(400, UNSUPPORTED_ID_MESSAGE);
+  }
+  if (
+    frontType !== selectedType ||
     (backType && backType !== selectedType)
   ) {
     rejectMismatch();

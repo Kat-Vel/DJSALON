@@ -469,7 +469,6 @@ export function makeCashOfficialReceiptNo(
 }
 const ID_TYPES = [
   "national_id",
-  "school_id",
   "drivers_license",
   "passport",
   "umid_sss_gsis",
@@ -1182,9 +1181,7 @@ export function createApi(config: ApiConfig): Router {
       const dateOfBirthInput = text(body.dateOfBirth, "Date of birth", 10, false);
       let dateOfBirth: string | null = null;
       if (!dateOfBirthInput) {
-        if (idType !== "school_id") {
-          throw new ApiError(400, "Date of birth is required.");
-        }
+        throw new ApiError(400, "Date of birth is required.");
       } else {
         const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirthInput);
         const dateStamp = dateMatch

@@ -461,7 +461,7 @@ test("rejects incomplete registration details and requires a verified contact", 
       verificationToken: "unverified-ticket",
       frontIdImageHash: "a".repeat(64),
       backIdImageHash: "b".repeat(64),
-      identityDocumentType: "school_id",
+      identityDocumentType: "national_id",
       registeredFaceDescriptor: Array(128).fill(0),
     };
     const postRegistration = async (body: Record<string, unknown>) => {
@@ -561,14 +561,14 @@ test("rejects incomplete registration details and requires a verified contact", 
       status: 400,
       body: { error: "Verify your contact before registration." },
     });
-    const schoolIdWithoutBirthdate: Record<string, unknown> = {
+    const nationalIdWithoutBirthdate: Record<string, unknown> = {
       ...registration,
       dateOfBirth: "",
     };
-    delete schoolIdWithoutBirthdate.verificationToken;
-    assert.deepEqual(await postRegistration(schoolIdWithoutBirthdate), {
+    delete nationalIdWithoutBirthdate.verificationToken;
+    assert.deepEqual(await postRegistration(nationalIdWithoutBirthdate), {
       status: 400,
-      body: { error: "Verify your contact before registration." },
+      body: { error: "Date of birth is required." },
     });
   } finally {
     await new Promise<void>((resolve, reject) => {

@@ -4,4 +4,5 @@
 node_modules
 dist
 uploads/receipts
+database/railway-import.sql
 *.log
